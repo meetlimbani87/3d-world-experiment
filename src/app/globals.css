@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root { color-scheme: dark; }
+html, body { background: #0b0d12; margin: 0; }
+body { -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+button { cursor: pointer; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+::selection { background: rgba(232, 201, 143, 0.35); }
+
+@keyframes ha-scroll { 0% { transform: translateY(-120%); } 100% { transform: translateY(320%); } }
+.ha-scroll { animation: ha-scroll 2.2s cubic-bezier(.6,0,.3,1) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ha-scroll { animation: none; transform: translateY(100%); }
+  * { scroll-behavior: auto !important; }
+}
