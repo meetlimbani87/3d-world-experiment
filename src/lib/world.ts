@@ -29,7 +29,7 @@ export interface Landmark {
 }
 
 /** cube geometry constants (world units ≈ metres) */
-export const CUBE = { y0: 0.08, s: 2, cy: 1.08, top: 2.08, level: 1.62, inner: 1.88 };
+export const CUBE = { y0: 0.08, s: 2, cy: 1.08, top: 2.08, level: 1.2, inner: 1.88, floor: -0.9 };
 
 export const SCENES: SceneDef[] = [
   { id: "object", index: 0, name: "THE OBJECT", tagline: "A glass cube. A liquid. A spectrum.", code: "OBJEC_001", center: [0, 0, 220], radius: 60, t: 0.07 },
@@ -41,9 +41,9 @@ export const SCENES: SceneDef[] = [
 export const ISLANDS = SCENES; // legacy alias used by the HUD
 
 export const LANDMARKS: Landmark[] = [
-  { id: "plinth", island: "object", title: "The Plinth", kicker: "OBJEC_001 / LANDMARK 01",
-    body: "Black basalt, polished until it stops being a surface and becomes a pool of dark. The cube rests on it with a gap you could slide a hair through.",
-    pos: [1.55, 0.05, 1.55] },
+  { id: "plinth", island: "object", title: "The Light on the Floor", kicker: "OBJEC_001 / LANDMARK 01",
+    body: "Nothing touches the ground. The water throws its light down in a web of bright lines that never repeats and never quite settles.",
+    pos: [1.5, -0.85, 1.5] },
   { id: "corner", island: "object", title: "The Corner", kicker: "OBJEC_001 / LANDMARK 02",
     body: "Every edge is eased to a radius of five hundredths. It is the smallest curve that still catches light the way a lens does.",
     pos: [1, 2.08, 1] },
@@ -54,8 +54,8 @@ export const LANDMARKS: Landmark[] = [
     body: "The studio is only four soft lights. The glass keeps all four, bent into long bright lines that slide across the faces as you move.",
     pos: [1.05, 1.6, 0.2] },
   { id: "meniscus", island: "liquid", title: "The Meniscus", kicker: "LIQUD_003 / LANDMARK 01",
-    body: "Where the liquid meets the glass it climbs, just slightly, before it falls back. That one raised millimetre is the whole reason the surface looks alive.",
-    pos: [0.6, 1.62, 0.95] },
+    body: "Where the water meets the glass it climbs, just slightly, before it falls back. That one raised millimetre is the whole reason the surface looks alive.",
+    pos: [0.6, 1.22, 0.95] },
   { id: "memory", island: "liquid", title: "The Memory", kicker: "LIQUD_003 / LANDMARK 02",
     body: "Move the camera and the liquid answers a moment later, as though it were still thinking about the last thing you did.",
     pos: [-0.5, 1.3, 1.0] },
@@ -143,9 +143,9 @@ export const ATMO_KEYS: AtmoKey[] = [
   { ...base, t: 0.2, az: 2.2, el: 0.5, sun: "#e6ecff", sunI: 1.6, hemiI: 0.3, fog: "#05060b", fogD: 0.018, skyTop: "#05060b", skyHorizon: "#111522", env: 1.05, aur: 0.1, lamp: 0 },
   { ...base, t: 0.43, az: 1.7, el: 0.65, sun: "#fff1dc", sunI: 1.7, hemiI: 0.3, fog: "#07080f", fogD: 0.022, skyTop: "#06070d", skyHorizon: "#141624", env: 1.0, aur: 0.15, lamp: 0 },
   { ...base, t: 0.52, az: 1.7, el: 0.65, sun: "#fff1dc", sunI: 1.5, hemiI: 0.3, fog: "#07080f", fogD: 0.022, skyTop: "#06070d", skyHorizon: "#141624", env: 1.0, aur: 0.15, lamp: 0.2 },
-  { ...base, t: 0.58, az: 1.7, el: 0.65, sun: "#bfeaff", sunI: 0.7, hemiI: 0.5, fog: "#0b4f6e", fogD: 0.55, skyTop: "#06151f", skyHorizon: "#0b3a52", env: 0.7, aur: 0.15, lamp: 1 },
-  { ...base, t: 0.7, az: 1.7, el: 0.65, sun: "#cfd8ff", sunI: 0.7, hemiI: 0.5, fog: "#1a3d73", fogD: 0.5, skyTop: "#070c1c", skyHorizon: "#1a2f60", env: 0.7, aur: 0.15, lamp: 1 },
-  { ...base, t: 0.8, az: 1.7, el: 0.65, sun: "#e0c8ff", sunI: 0.8, hemiI: 0.5, fog: "#2d2a7a", fogD: 0.45, skyTop: "#0a0a22", skyHorizon: "#241f5a", env: 0.7, aur: 0.2, lamp: 0.9 },
+  { ...base, t: 0.58, az: 1.7, el: 0.65, sun: "#bfeaff", sunI: 0.7, hemiI: 0.5, fog: "#0b6b8c", fogD: 0.24, skyTop: "#06151f", skyHorizon: "#0b4a66", env: 0.7, aur: 0.15, lamp: 1 },
+  { ...base, t: 0.7, az: 1.7, el: 0.65, sun: "#cfd8ff", sunI: 0.7, hemiI: 0.5, fog: "#0c7396", fogD: 0.22, skyTop: "#070c1c", skyHorizon: "#0b5a7c", env: 0.7, aur: 0.15, lamp: 1 },
+  { ...base, t: 0.8, az: 1.7, el: 0.65, sun: "#e0c8ff", sunI: 0.8, hemiI: 0.5, fog: "#0a5f86", fogD: 0.2, skyTop: "#0a0a22", skyHorizon: "#0a4a70", env: 0.7, aur: 0.2, lamp: 0.9 },
   { ...base, t: 0.86, az: 2.4, el: 0.6, sun: "#f2f5ff", sunI: 1.6, hemiI: 0.3, fog: "#05060b", fogD: 0.02, skyTop: "#05060b", skyHorizon: "#0f1320", env: 0.95, aur: 0.55, lamp: 0 },
   { ...base, t: 1.0, az: 2.9, el: 0.5, sun: "#ffffff", sunI: 1.8, hemiI: 0.3, fog: "#04050a", fogD: 0.016, skyTop: "#04050a", skyHorizon: "#0c0f1a", env: 0.9, aur: 1.0, lamp: 0 },
 ];

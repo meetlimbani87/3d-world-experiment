@@ -22,14 +22,14 @@ QA flags: `?quality=low|high` forces a quality tier · `?p=0.62` jumps to a poin
 |---|---------|--------------|
 | 01 | THE OBJECT | the cube emerges from the dark on a black plinth; slow orbit |
 | 02 | THE VESSEL | low and high orbits; edges, reflections and refraction of the glass |
-| 03 | THE LIQUID | close-up of the iridescent liquid and its meniscus; the surface sloshes in response to your scrolling |
-| 04 | THE DIVE | the camera passes through the glass into the liquid: bubbles, light shafts, colour shifting with depth, then up through the surface |
+| 03 | THE LIQUID | close-up of the clear water: a rolling wave with foam and spray, a bright meniscus; the surface sloshes in response to your scrolling |
+| 04 | THE DIVE | the camera passes through the glass into the water: bubbles, caustics, light shafts, and the surface seen from below (Snell's window + total internal reflection), then up through the surface |
 | 05 | THE SPECTRUM | a white beam enters the cube and leaves as a seven-band spectrum fanned across the floor |
 
 ## How it is built
 
-* `src/components/world/Prism.tsx` — the object: rounded glass shell (`MeshTransmissionMaterial`: real refraction, chromatic dispersion, anisotropic blur — it refracts the liquid inside it), the liquid (custom shader, spring-driven slosh, wave displacement, caustic veins, hue that drifts with depth and progress), GPU-animated bubbles, light shafts, plinth, contact shadow, the beam / rays / floor fan, and the landmark hotspots.
-* `src/lib/materials.ts` — all custom shaders (studio backdrop, dust motes, liquid, bubbles, shafts, spectrum). They share one atmosphere uniform set so fog and colour match the PBR materials.
+* `src/components/world/Prism.tsx` — the object: rounded glass shell (`MeshTransmissionMaterial`: real refraction, chromatic dispersion, anisotropic blur — it refracts the liquid inside it), the water (a GPU wave surface with Fresnel reflections of the studio soft boxes, foam on the crests and slopes, and an underwater view with Snell's window and total internal reflection; near-clear side walls with caustics and a bright waterline; foam sparkles riding the crests; bubbles; light shafts; spring-driven slosh), glowing cube edges, suspension wires, a wet black floor with caustics thrown by the water, the beam / rays / floor fan, and the landmark hotspots.
+* `src/lib/materials.ts` — all custom shaders (studio backdrop, dust motes, water surface / walls / foam, bubbles, shafts, floor caustics, spectrum). They share one atmosphere uniform set so fog and colour match the PBR materials.
 * `src/lib/world.ts` — camera keyframes (Catmull-Rom position / target / FOV), per-chapter atmosphere (fog turns teal-blue underwater), landmarks, story text.
 * `src/components/world/Atmosphere.tsx` — camera rig (damping, pointer parallax, a light that travels with the camera underwater), the four soft-box environment that gives the glass its reflections, dust.
 * `src/lib/controls.ts` — GSAP + ScrollTrigger: scroll → progress remapped so the camera lingers in each chapter; map / step navigation; intro flight + skip.
@@ -49,7 +49,7 @@ Chapter text fades in on approach · hoverable landmarks (ring highlight + toolt
 
 ## Honest limitations
 
-* Everything is procedural; there are no authored models or HDRIs (the studio lighting is four procedural soft boxes). Glass and liquid are physically *inspired*, not a simulation: the liquid is a shader volume (not fluid dynamics), the spectrum is drawn geometry rather than traced dispersion.
+* Everything is procedural; there are no authored models or HDRIs (the studio lighting is four procedural soft boxes). Glass and water are physically *inspired*, not a simulation: the water is an animated wave-field surface (not fluid dynamics — no curling, breaking or splashing), refraction at the glass comes from `MeshTransmissionMaterial`, and the spectrum is drawn geometry rather than traced dispersion.
 * The floor does not reflect the cube.
 * Real-GPU frame rates were not measured (development was checked with software rendering only).
 * The reference site (igloo.inc) could not be fetched from the build sandbox; the direction follows its general style (one object, continuous scroll-driven camera, dark cinematic studio) and uses none of its assets or branding.

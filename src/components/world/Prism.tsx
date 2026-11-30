@@ -7,13 +7,15 @@ import { CUBE, LANDMARKS, Landmark, SCENES } from "@/lib/world";
 import { Tier, atmo, journey, stepLoaded, ui, uTime } from "@/lib/state";
 import { mulberry32 } from "@/lib/noise";
 import {
-  makeBeamMaterial, makeBubbleMaterial, makeFanMaterial, makeLiquidMaterial, makeRayMaterial, makeShaftMaterial,
+  makeBeamMaterial, makeBubbleMaterial, makeFanMaterial, makeFloorCausticMaterial, makeFoamMaterial, makeRayMaterial,
+  makeShaftMaterial, makeWaterSurfaceMaterial, makeWaterWallMaterial,
 } from "@/lib/materials";
 
-const { y0, s: S, cy, level } = CUBE;
+const { y0, s: S, cy, level, floor: FLOOR_Y } = CUBE;
 const LIQ_BOTTOM = y0 + 0.07;
 const LIQ_H = level - LIQ_BOTTOM;
 const INNER = CUBE.inner;
+const HALF = (INNER - 0.012) / 2;
 
 // ------------------------------------------------------------------ progressive mount (real loading progress)
 import { ReactNode, useState } from "react";
@@ -53,14 +55,39 @@ function Shell({ tier }: { tier: Tier }) {
   );
 }
 
-// ------------------------------------------------------------------ the liquid (+ slosh spring) + bubbles + shafts
-function Liquid({ tier }: { tier: Tier }) {
-  const mat = useMemo(() => makeLiquidMaterial(LIQ_H / 2), []);
-  const bubbleMat = useMemo(() => makeBubbleMaterial(tier === "high" ? 17 : 15, INNER - 0.14, LIQ_BOTTOM + 0.05, level - 0.08), [tier]);
+// ------------------------------------------------------------------ the water: surface sheet, clear walls, foam, bubbles, shafts
+function Water({ tier }: { tier: Tier }) {
+  const surfMat = useMemo(() => makeWaterSurfaceMaterial(HALF, level), []);
+  const wallMat = useMemo(() => makeWaterWallMaterial(level, LIQ_BOTTOM), []);
+  const foamMat = useMemo(() => makeFoamMaterial(HALF, level, tier === "high" ? 22 : 18), [tier]);
+  const bubbleMat = useMemo(() => makeBubbleMaterial(tier === "high" ? 15 : 13, INNER - 0.14, LIQ_BOTTOM + 0.04, level - 0.04), [tier]);
   const shaftMat = useMemo(() => makeShaftMaterial(), []);
   const { gl } = useThree();
   const spring = useRef({ x: 0, z: 0, vx: 0, vz: 0 });
-  const nB = tier === "high" ? 420 : 140;
+
+  const surfGeo = useMemo(() => {
+    const seg = tier === "high" ? 150 : 70;
+    const g = new THREE.PlaneGeometry(INNER - 0.012, INNER - 0.012, seg, seg);
+    g.rotateX(-Math.PI / 2);
+    return g;
+  }, [tier]);
+  const wallGeo = useMemo(() => {
+    const g = new THREE.BoxGeometry(INNER, level - LIQ_BOTTOM, INNER, 1, 1, 1);
+    const idx = Array.from(g.index!.array as ArrayLike<number>);
+    g.setIndex(idx.filter((_, i) => i < 12 || i >= 18)); // drop the lid: the wave surface closes the volume
+    return g;
+  }, []);
+  const nF = tier === "high" ? 1400 : 450;
+  const foamGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    const rng = mulberry32(33);
+    const p = new Float32Array(nF * 3), s = new Float32Array(nF);
+    for (let i = 0; i < nF; i++) { p[i * 3] = rng() * 2 - 1; p[i * 3 + 1] = 0; p[i * 3 + 2] = rng() * 2 - 1; s[i] = rng(); }
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    g.setAttribute("aSeed", new THREE.BufferAttribute(s, 1));
+    return g;
+  }, [nF]);
+  const nB = tier === "high" ? 520 : 170;
   const bubbleGeo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const rng = mulberry32(21);
@@ -81,45 +108,61 @@ function Liquid({ tier }: { tier: Tier }) {
     const sp = spring.current;
     const d = Math.min(dt, 0.05);
     const t = uTime.value;
-    // the liquid is pushed by the camera's motion and answers a moment later
-    const tx = -journey.vel * 1.6 + Math.sin(t * 1.1) * 0.012, tz = journey.vel * 1.1 + Math.cos(t * 0.9) * 0.01;
+    // the water is pushed by the camera's motion and answers a moment later
+    const tx = -journey.vel * 1.6 + Math.sin(t * 1.1) * 0.01, tz = journey.vel * 1.1 + Math.cos(t * 0.9) * 0.008;
     sp.vx += ((tx - sp.x) * 38 - sp.vx * 3.2) * d;
     sp.vz += ((tz - sp.z) * 38 - sp.vz * 3.2) * d;
     sp.x += sp.vx * d; sp.z += sp.vz * d;
-    const lim = 0.16;
-    mat.uniforms.uTilt.value.set(THREE.MathUtils.clamp(sp.x, -lim, lim), THREE.MathUtils.clamp(sp.z, -lim, lim));
-    mat.uniforms.uAmp.value = 0.012 + Math.min(0.04, Math.abs(journey.vel) * 0.7);
-    mat.uniforms.uHue.value = journey.smooth * 0.35;
+    const lim = 0.14;
+    const tiltX = THREE.MathUtils.clamp(sp.x, -lim, lim), tiltZ = THREE.MathUtils.clamp(sp.z, -lim, lim);
+    // the wave builds in "The Liquid" chapter and answers fast scrolling
+    const p = journey.smooth;
+    const chapter = THREE.MathUtils.smoothstep(p, 0.28, 0.42) * (1 - THREE.MathUtils.smoothstep(p, 0.56, 0.72));
+    const crest = 0.55 + 0.4 * chapter + Math.min(0.3, Math.abs(journey.vel) * 2.5);
+    for (const m of [surfMat, foamMat]) {
+      m.uniforms.uTilt.value.set(tiltX, tiltZ);
+      m.uniforms.uCrest.value = crest;
+    }
     bubbleMat.uniforms.uPx.value = gl.getPixelRatio();
-    shaftMat.uniforms.uK.value = Math.min(1, atmo.lamp * 0.9 + 0.12);
+    foamMat.uniforms.uPx.value = gl.getPixelRatio();
+    shaftMat.uniforms.uK.value = Math.min(1, atmo.lamp * 0.9 + 0.1);
   });
 
   return (
     <group>
-      <mesh position={[0, LIQ_BOTTOM + LIQ_H / 2, 0]} material={mat} renderOrder={3}>
-        <boxGeometry args={[INNER, LIQ_H, INNER, 56, 8, 56]} />
-      </mesh>
+      <mesh geometry={wallGeo} position={[0, LIQ_BOTTOM + (level - LIQ_BOTTOM) / 2, 0]} material={wallMat} renderOrder={3} />
+      <mesh geometry={surfGeo} material={surfMat} renderOrder={4} frustumCulled={false} />
+      <points geometry={foamGeo} material={foamMat} frustumCulled={false} renderOrder={6} />
       <points geometry={bubbleGeo} material={bubbleMat} frustumCulled={false} renderOrder={6} />
       {shafts.map((s, i) => (
-        <mesh key={i} position={[s.x, level - 0.62, s.z]} rotation={[s.rx, 0, s.rz]} material={shaftMat} renderOrder={5}>
-          <cylinderGeometry args={[s.r, 0.015, 1.2, 12, 1, true]} />
+        <mesh key={i} position={[s.x, level - 0.5, s.z]} rotation={[s.rx, 0, s.rz]} material={shaftMat} renderOrder={5}>
+          <cylinderGeometry args={[s.r, 0.015, 1.0, 12, 1, true]} />
         </mesh>
       ))}
     </group>
   );
 }
 
-// ------------------------------------------------------------------ plinth + floor
+// ------------------------------------------------------------------ hovering cube: glowing edges, wires, wet floor, caustics
 function Stage({ tier }: { tier: Tier }) {
-  const plinth = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#040507", roughness: 0.1, metalness: 0, specularIntensity: 0.35 }), []);
-  const floor = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#020306", roughness: 0.65, metalness: 0, specularIntensity: 0.06 }), []);
-  const edge = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 0.5, 0.95) }), []);
+  const floor = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#020306", roughness: 0.55, metalness: 0, specularIntensity: 0.05 }), []);
+  const edge = useMemo(() => new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.5, 2.0) }), []);
+  const wire = useMemo(() => new THREE.MeshBasicMaterial({ color: "#1b2433" }), []);
+  const caustic = useMemo(() => makeFloorCausticMaterial(), []);
+  const t = 0.013, h = S / 2 + 0.002;
+  const edges: { p: [number, number, number]; a: [number, number, number] }[] = [];
+  for (const y of [-1, 1]) for (const z of [-1, 1]) edges.push({ p: [0, cy + y * h, z * h], a: [S + t, t, t] });
+  for (const x of [-1, 1]) for (const y of [-1, 1]) edges.push({ p: [x * h, cy + y * h, 0], a: [t, t, S + t] });
+  for (const x of [-1, 1]) for (const z of [-1, 1]) edges.push({ p: [x * h, cy, z * h], a: [t, S + t, t] });
   return (
     <group>
-      <mesh position={[0, -0.15, 0]} material={plinth}><boxGeometry args={[3.3, 0.3, 3.3]} /></mesh>
-      <mesh position={[0, -0.012, 0]} material={edge}><boxGeometry args={[3.34, 0.012, 3.34]} /></mesh>
-      <mesh position={[0, -0.3, 0]} rotation-x={-Math.PI / 2} material={floor}><circleGeometry args={[60, 64]} /></mesh>
-      <ContactShadows position={[0, -0.298, 0]} opacity={0.75} scale={14} blur={2.6} far={2.2} resolution={tier === "high" ? 512 : 256} color="#000000" />
+      {edges.map((e, i) => <mesh key={i} position={e.p} material={edge}><boxGeometry args={e.a} /></mesh>)}
+      {[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z], i) => (
+        <mesh key={i} position={[x * 0.97, cy + S / 2 + 4.5, z * 0.97]} material={wire}><cylinderGeometry args={[0.004, 0.004, 9, 4]} /></mesh>
+      ))}
+      <mesh position={[0, FLOOR_Y, 0]} rotation-x={-Math.PI / 2} material={floor}><circleGeometry args={[60, 64]} /></mesh>
+      <mesh position={[0, FLOOR_Y + 0.004, 0]} rotation-x={-Math.PI / 2} material={caustic} renderOrder={2}><planeGeometry args={[9, 9]} /></mesh>
+      {tier === "high" && <pointLight position={[0, FLOOR_Y + 0.8, 0]} color="#7fd8ff" intensity={0.9} distance={5} decay={2} />}
     </group>
   );
 }
@@ -166,7 +209,7 @@ function Spectrum({ tier }: { tier: Tier }) {
     for (let i = 0; i <= N; i++) {
       const f = i / N, a = a0 + (f - 0.5) * spread * 2;
       const dx = Math.cos(a), dz = Math.sin(a);
-      pos.push(E_OUT.x + dx * 0.3, -0.285, E_OUT.z + dz * 0.3, E_OUT.x + dx * L, -0.285, E_OUT.z + dz * L);
+      pos.push(E_OUT.x + dx * 0.3, FLOOR_Y + 0.012, E_OUT.z + dz * 0.3, E_OUT.x + dx * L, FLOOR_Y + 0.012, E_OUT.z + dz * L);
       uv.push(f, 0, f, 1);
       if (i < N) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
@@ -179,7 +222,7 @@ function Spectrum({ tier }: { tier: Tier }) {
   const rays = useMemo(() => Array.from({ length: n }, (_, i) => {
     const f = i / (n - 1), a = a0 + (f - 0.5) * 0.34 * 2 * 0.92;
     const dist = 7 + f * 4;
-    const to = new THREE.Vector3(E_OUT.x + Math.cos(a) * dist, -0.2, E_OUT.z + Math.sin(a) * dist);
+    const to = new THREE.Vector3(E_OUT.x + Math.cos(a) * dist, FLOOR_Y + 0.05, E_OUT.z + Math.sin(a) * dist);
     return { from: E_OUT.clone(), to };
   }), [n, a0]);
   return (
@@ -248,7 +291,7 @@ export function Prism({ tier }: { tier: Tier }) {
       <Progressive countLoad={4} gap={110}>
         {[
           <Stage key="stage" tier={tier} />,
-          <Liquid key="liquid" tier={tier} />,
+          <Water key="water" tier={tier} />,
           <Shell key="shell" tier={tier} />,
           <Spectrum key="spectrum" tier={tier} />,
         ]}
