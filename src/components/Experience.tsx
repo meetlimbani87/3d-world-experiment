@@ -3,8 +3,8 @@ import { Suspense, useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import * as THREE from "three";
-import { MistBanks, Rig, Sky, Snow } from "./world/Atmosphere";
-import { Arctic, Markers, useMats } from "./world/Arctic";
+import { Motes, Rig, Studio } from "./world/Atmosphere";
+import { Markers, Prism } from "./world/Prism";
 import { PostFX } from "./world/PostFX";
 import { Tier, stepLoaded, ui } from "@/lib/state";
 
@@ -33,19 +33,17 @@ function Base() {
 }
 
 function World({ tier, perf }: { tier: Tier; perf: number }) {
-  const mats = useMats(tier);
   return (
     <>
-      <Rig tier={tier} shadows={tier === "high" && perf < 2} />
-      <Sky tier={tier} />
-      <Snow tier={tier} />
-      <MistBanks tier={tier} />
+      <Rig tier={tier} />
+      <Studio />
+      <Motes tier={tier} />
       <Base />
       <Suspense fallback={null}>
-        <Arctic tier={tier} mats={mats} />
+        <Prism tier={tier} />
       </Suspense>
       <Markers />
-      {tier === "high" && <PostFX sun={null} perf={perf} />}
+      {tier === "high" && <PostFX perf={perf} />}
     </>
   );
 }
@@ -61,8 +59,7 @@ export default function Experience({ env }: { env: Env }) {
     <Canvas
       key={key}
       dpr={dpr}
-      shadows={tier === "high" ? "percentage" : false}
-      camera={{ fov: 48, near: 0.5, far: 6000, position: [-70, 38, 640] }}
+            camera={{ fov: 30, near: 0.02, far: 300, position: [0, 1.5, 15] }}
       gl={{
         antialias: tier === "low",
         powerPreference: "high-performance",

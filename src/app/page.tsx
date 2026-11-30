@@ -23,7 +23,7 @@ export default function Page() {
       {env && <Experience env={env} />}
       <Journey mobile={!!env && env.tier === "low"} />
       <HUD />
-      <noscript><p style={{ position: "fixed", inset: 0, color: "#fff", padding: "2rem" }}>NORTHBOUND needs JavaScript to render its 3D world.</p></noscript>
+      <noscript><p style={{ position: "fixed", inset: 0, color: "#fff", padding: "2rem" }}>PRISM needs JavaScript to render its 3D world.</p></noscript>
     </main>
   );
 }

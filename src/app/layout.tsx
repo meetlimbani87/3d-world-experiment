@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NORTHBOUND — Beyond the Clouds",
-  description: "An immersive, scroll-driven journey north: frozen sea, glacier, ice gorge and aurora.",
+  title: "PRISM — Beyond the Clouds",
+  description: "An immersive, scroll-driven journey around, into and through a glass cube of liquid light.",
 };
 export const viewport: Viewport = { themeColor: "#070b14", width: "device-width", initialScale: 1 };
 

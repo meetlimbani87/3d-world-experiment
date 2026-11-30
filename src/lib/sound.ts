@@ -80,7 +80,7 @@ export const sound = {
     const t = ctx.currentTime;
     const chord = CHORDS[Math.max(0, Math.min(4, island))];
     oscs.forEach((o, i) => o.frequency.setTargetAtTime(chord[Math.floor(i / 2)], t, 2.5));
-    padFilter!.frequency.setTargetAtTime(520 + island * 260, t, 2);
+    padFilter!.frequency.setTargetAtTime([1100, 800, 620, 240, 1500][Math.max(0, Math.min(4, island))], t, 1.2);
     wind!.gain.setTargetAtTime(0.3 + Math.min(0.5, speed * 30), t, 0.6);
     windFilter!.frequency.setTargetAtTime(380 + Math.min(900, speed * 9000), t, 0.5);
   },

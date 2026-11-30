@@ -22,10 +22,10 @@ export function Loader() {
   useEffect(() => { const id = setTimeout(() => { if (!ui.get().ready) ui.set({ ready: true }); }, 30000); return () => clearTimeout(id); }, []);
   useEffect(() => { if (ready) { const id = setTimeout(() => setGone(true), 1600); return () => clearTimeout(id); } else setGone(false); }, [ready]);
   if (gone && !contextLost) return null;
-  const labels = ["Waking the cold", "Raising the aurora", "Carving the glacier", "Growing the ice", "Setting the ring", "Ready"];
+  const labels = ["Polishing the glass", "Pouring the liquid", "Setting the light", "Focusing the lens", "Ready", "Ready"];
   return (
     <div className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b0d12] transition-opacity duration-[1400ms] ${ready && !contextLost ? "pointer-events-none opacity-0" : "opacity-100"}`}>
-      <div className="font-serif text-[clamp(2rem,6vw,4.5rem)] tracking-[0.42em] text-[#f1ece2]">NORTHBOUND</div>
+      <div className="font-serif text-[clamp(2rem,6vw,4.5rem)] tracking-[0.42em] text-[#f1ece2]">PRISM</div>
       <div className="mt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-[#f1ece2]/50">{contextLost ? "Restoring the world…" : labels[Math.min(labels.length - 1, loadDone)]}</div>
       <div className="mt-8 h-px w-[min(60vw,320px)] overflow-hidden bg-white/15">
         <div className="h-full bg-[#e8c98f] transition-[width] duration-500" style={{ width: `${pct}%` }} />
@@ -104,7 +104,7 @@ function TopBar() {
   return (
     <>
       <div className="fixed left-[max(1.25rem,3vw)] top-[max(1.1rem,2.6vh)] z-30 select-none">
-        <div className="font-serif text-[0.8rem] tracking-[0.3em] text-white sm:text-[1.05rem] sm:tracking-[0.42em] md:text-[1.2rem]" style={{ textShadow: "0 1px 18px rgba(8,12,20,0.5)" }}>NORTHBOUND</div>
+        <div className="font-serif text-[0.8rem] tracking-[0.3em] text-white sm:text-[1.05rem] sm:tracking-[0.42em] md:text-[1.2rem]" style={{ textShadow: "0 1px 18px rgba(8,12,20,0.5)" }}>PRISM</div>
       </div>
       <nav className="fixed right-[max(1.25rem,3vw)] top-[max(1.2rem,2.7vh)] z-30 flex items-center gap-4 sm:gap-5 md:gap-8" aria-label="World controls">
         {intro && <button className={`${btn} border-b border-white/50 pb-0.5`} onClick={skipIntro}>Skip intro</button>}

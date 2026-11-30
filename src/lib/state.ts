@@ -7,6 +7,7 @@ export const journey = {
   smooth: 0, // damped progress actually used by the camera
   intro: 1, // 1 = pulled-back intro offset, 0 = settled
   island: 0,
+  vel: 0, // progress units / second, used for liquid slosh
 };
 
 /** Atmosphere, interpolated every frame from ATMO_KEYS and read by all custom shaders. */
