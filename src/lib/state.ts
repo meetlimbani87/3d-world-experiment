@@ -55,7 +55,7 @@ export interface UIState {
 
 let state: UIState = {
   tier: "high", webgl: true, reducedMotion: false,
-  loadDone: 0, loadTotal: 5, ready: false, introActive: false,
+  loadDone: 0, loadTotal: 4, ready: false, introActive: false,
   island: 0, progress: 0, soundOn: false, mapOpen: false, panel: null, hover: null,
   contextLost: false, fps: 60,
 };
