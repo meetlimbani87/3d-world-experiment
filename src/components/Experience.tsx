@@ -1,13 +1,12 @@
 "use client";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import * as THREE from "three";
-import { Motes, Rig, CloudSea, Sky, SunDisc } from "./world/Atmosphere";
-import { Ascension, Forgotten, Markers, Origin, Sanctuary, Wilds, useMats } from "./world/Islands";
+import { MistBanks, Rig, Sky, Snow } from "./world/Atmosphere";
+import { Arctic, Markers, useMats } from "./world/Arctic";
 import { PostFX } from "./world/PostFX";
-import { Tier, journey, stepLoaded, ui, useUI } from "@/lib/state";
-import { islandIndexAt } from "@/lib/world";
+import { Tier, stepLoaded, ui } from "@/lib/state";
 
 export interface Env { tier: Tier; webgl: boolean; reduced: boolean }
 
@@ -35,42 +34,18 @@ function Base() {
 
 function World({ tier, perf }: { tier: Tier; perf: number }) {
   const mats = useMats(tier);
-  const ready = useUI((s) => s.ready);
-  const [stage, setStage] = useState(1);
-  const [sun, setSun] = useState<THREE.Mesh | null>(null);
-
-  // stream the remaining islands in after the first one is on screen; pull forward if the visitor outruns us
-  useEffect(() => {
-    if (!ready) return;
-    const id = window.setInterval(() => {
-      const need = Math.min(5, islandIndexAt(Math.min(1, journey.target + 0.12)) + 2);
-      setStage((s) => (s < need ? s + 1 : s));
-    }, 450);
-    return () => window.clearInterval(id);
-  }, [ready]);
-  useEffect(() => {
-    if (!ready || stage >= 5) return;
-    const id = window.setTimeout(() => setStage((s) => Math.min(5, s + 1)), 1800);
-    return () => window.clearTimeout(id);
-  }, [ready, stage]);
-
   return (
     <>
       <Rig tier={tier} shadows={tier === "high" && perf < 2} />
       <Sky tier={tier} />
-      <SunDisc ref={setSun} />
-      <CloudSea tier={tier} />
-      <Motes tier={tier} />
+      <Snow tier={tier} />
+      <MistBanks tier={tier} />
       <Base />
       <Suspense fallback={null}>
-        <Origin tier={tier} mats={mats} />
-        {stage >= 2 && <Sanctuary tier={tier} mats={mats} />}
-        {stage >= 3 && <Wilds tier={tier} mats={mats} />}
-        {stage >= 4 && <Forgotten tier={tier} mats={mats} />}
-        {stage >= 5 && <Ascension tier={tier} mats={mats} />}
+        <Arctic tier={tier} mats={mats} />
       </Suspense>
       <Markers />
-      {tier === "high" && <PostFX sun={sun} perf={perf} />}
+      {tier === "high" && <PostFX sun={null} perf={perf} />}
     </>
   );
 }
@@ -80,14 +55,14 @@ export default function Experience({ env }: { env: Env }) {
   const [dpr, setDpr] = useState(env.tier === "high" ? 1.5 : 1.1);
   const [key, setKey] = useState(0);
   const tier = env.tier;
-  const maxDpr = useMemo(() => (tier === "high" ? 1.75 : 1.25), [tier]);
+  const maxDpr = tier === "high" ? 1.75 : 1.25;
 
   return (
     <Canvas
       key={key}
       dpr={dpr}
       shadows={tier === "high" ? "percentage" : false}
-      camera={{ fov: 46, near: 0.5, far: 6000, position: [-300, 70, 430] }}
+      camera={{ fov: 48, near: 0.5, far: 6000, position: [-70, 38, 640] }}
       gl={{
         antialias: tier === "low",
         powerPreference: "high-performance",

@@ -22,10 +22,10 @@ export function Loader() {
   useEffect(() => { const id = setTimeout(() => { if (!ui.get().ready) ui.set({ ready: true }); }, 30000); return () => clearTimeout(id); }, []);
   useEffect(() => { if (ready) { const id = setTimeout(() => setGone(true), 1600); return () => clearTimeout(id); } else setGone(false); }, [ready]);
   if (gone && !contextLost) return null;
-  const labels = ["Gathering the clouds", "Raising the sky", "Shaping the first island", "Planting the forests", "Setting the stones", "Ready"];
+  const labels = ["Waking the cold", "Raising the aurora", "Carving the glacier", "Growing the ice", "Setting the ring", "Ready"];
   return (
     <div className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b0d12] transition-opacity duration-[1400ms] ${ready && !contextLost ? "pointer-events-none opacity-0" : "opacity-100"}`}>
-      <div className="font-serif text-[clamp(2rem,6vw,4.5rem)] tracking-[0.42em] text-[#f1ece2]">SKYBOUND</div>
+      <div className="font-serif text-[clamp(2rem,6vw,4.5rem)] tracking-[0.42em] text-[#f1ece2]">NORTHBOUND</div>
       <div className="mt-3 font-mono text-[10px] uppercase tracking-[0.3em] text-[#f1ece2]/50">{contextLost ? "Restoring the world…" : labels[Math.min(labels.length - 1, loadDone)]}</div>
       <div className="mt-8 h-px w-[min(60vw,320px)] overflow-hidden bg-white/15">
         <div className="h-full bg-[#e8c98f] transition-[width] duration-500" style={{ width: `${pct}%` }} />
@@ -104,7 +104,7 @@ function TopBar() {
   return (
     <>
       <div className="fixed left-[max(1.25rem,3vw)] top-[max(1.1rem,2.6vh)] z-30 select-none">
-        <div className="font-serif text-[0.8rem] tracking-[0.3em] text-white sm:text-[1.05rem] sm:tracking-[0.42em] md:text-[1.2rem]" style={{ textShadow: "0 1px 18px rgba(8,12,20,0.5)" }}>SKYBOUND</div>
+        <div className="font-serif text-[0.8rem] tracking-[0.3em] text-white sm:text-[1.05rem] sm:tracking-[0.42em] md:text-[1.2rem]" style={{ textShadow: "0 1px 18px rgba(8,12,20,0.5)" }}>NORTHBOUND</div>
       </div>
       <nav className="fixed right-[max(1.25rem,3vw)] top-[max(1.2rem,2.7vh)] z-30 flex items-center gap-4 sm:gap-5 md:gap-8" aria-label="World controls">
         {intro && <button className={`${btn} border-b border-white/50 pb-0.5`} onClick={skipIntro}>Skip intro</button>}
@@ -227,7 +227,7 @@ function WorldMap() {
   const island = useUI((s) => s.island);
   // project world x/z to the map plane (journey runs top -> bottom)
   const W = 360, H = 560;
-  const pts = ISLANDS.map((i) => ({ i, x: 40 + ((i.center[0] + 320) / 560) * (W - 80), y: 44 + (-i.center[2] / 1300) * (H - 90) }));
+  const pts = ISLANDS.map((i) => ({ i, x: 40 + ((i.center[0] + 200) / 400) * (W - 80), y: 44 + ((220 - i.center[2]) / 2900) * (H - 90) }));
   const path = pts.map((p, k) => `${k ? "L" : "M"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ");
   return (
     <div className={`fixed inset-0 z-[45] flex items-center justify-center bg-[#080b10]/80 backdrop-blur-lg transition-opacity duration-500 ${open ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"}`} role="dialog" aria-modal="true" aria-label="World map" aria-hidden={!open}>
@@ -237,7 +237,7 @@ function WorldMap() {
           <defs><radialGradient id="mg" r="1"><stop offset="0" stopColor="#f1d9a6" stopOpacity=".9" /><stop offset="1" stopColor="#f1d9a6" stopOpacity="0" /></radialGradient></defs>
           <path d={path} fill="none" stroke="rgba(255,255,255,.35)" strokeDasharray="2 5" />
           {pts.map(({ i, x, y }) => {
-            const r = 9 + i.radius * 0.1;
+            const r = 7 + i.radius * 0.07;
             const cur = i.index === island;
             return (
               <g key={i.id} className="cursor-pointer" onClick={() => goToIsland(i.index)} tabIndex={0} role="button" aria-label={`Travel to ${i.name}`} onKeyDown={(e) => { if (e.key === "Enter") goToIsland(i.index); }}>

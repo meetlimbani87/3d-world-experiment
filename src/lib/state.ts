@@ -25,6 +25,8 @@ export const atmo = {
   cloudShade: new THREE.Color(),
   exposure: 0.9,
   env: 0.5,
+  aurora: 0.5,
+  lamp: 0,
   camPos: new THREE.Vector3(),
 };
 
@@ -90,4 +92,5 @@ export const U = {
   skyHorizon: { value: atmo.skyHorizon },
   cloudLight: { value: atmo.cloudLight },
   cloudShade: { value: atmo.cloudShade },
+  aurora: { value: 0.5 },
 };

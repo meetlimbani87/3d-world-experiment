@@ -2,10 +2,10 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SKYBOUND — Beyond the Clouds",
-  description: "An immersive, scroll-driven journey through a floating-island world above an endless sea of clouds.",
+  title: "NORTHBOUND — Beyond the Clouds",
+  description: "An immersive, scroll-driven journey north: frozen sea, glacier, ice gorge and aurora.",
 };
-export const viewport: Viewport = { themeColor: "#0b0d12", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#070b14", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
