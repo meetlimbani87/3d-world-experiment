@@ -61,7 +61,32 @@ function build() {
   started = true;
 }
 
+/** short UI blip */
+function beep(freq = 900, dur = 0.06) {
+  if (!ctx || !master || ctx.state !== "running") return;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+  o.connect(g).connect(master); o.start(); o.stop(ctx.currentTime + dur + 0.05);
+}
+/** low foghorn when the lamp catches */
+function horn() {
+  if (!ctx || !master || ctx.state !== "running") return;
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+  o.type = "sawtooth"; o2.type = "square"; o.frequency.value = 87; o2.frequency.value = 87.6;
+  f.type = "lowpass"; f.frequency.value = 420;
+  g.gain.setValueAtTime(0.0001, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.4);
+  g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 2.6);
+  o.connect(f); o2.connect(f); f.connect(g).connect(master);
+  o.start(); o2.start(); o.stop(ctx.currentTime + 2.8); o2.stop(ctx.currentTime + 2.8);
+}
+
 export const sound = {
+  beep,
+  horn,
   async enable() {
     if (!started) build();
     await ctx!.resume();

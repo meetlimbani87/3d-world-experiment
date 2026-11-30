@@ -9,11 +9,11 @@ import { useUI } from "@/lib/state";
 export function PostFX({ perf }: { perf: number }) {
   const chapter = useUI((st) => st.island);
   const fx: ReactElement[] = [];
-  if (perf < 1 && chapter !== 3) fx.push(<DepthOfField key="dof" target={[0, 1.1, 0]} focalLength={0.04} bokehScale={1.7} height={520} />);
-  fx.push(<Bloom key="bloom" mipmapBlur luminanceThreshold={0.85} luminanceSmoothing={0.3} intensity={0.85} radius={0.8} />);
+  if (perf < 1 && chapter !== 2) fx.push(<DepthOfField key="dof" target={[0, 18, 0]} focalLength={0.05} bokehScale={1.4} height={520} />);
+  fx.push(<Bloom key="bloom" mipmapBlur luminanceThreshold={0.9} luminanceSmoothing={0.35} intensity={0.55} radius={0.7} />);
   if (perf < 2) fx.push(<ChromaticAberration key="ca" blendFunction={BlendFunction.NORMAL} offset={new THREE.Vector2(0.0007, 0.0005)} radialModulation={false} modulationOffset={0} />);
-  fx.push(<ToneMapping key="tm" mode={ToneMappingMode.ACES_FILMIC} />);
-  fx.push(<Vignette key="vg" offset={0.25} darkness={0.65} />);
+  fx.push(<ToneMapping key="tm" mode={ToneMappingMode.NEUTRAL} />);
+  fx.push(<Vignette key="vg" offset={0.3} darkness={0.35} />);
   if (perf < 2) fx.push(<SMAA key="aa" />);
   return <EffectComposer multisampling={0} enableNormalPass={false}>{fx}</EffectComposer>;
 }

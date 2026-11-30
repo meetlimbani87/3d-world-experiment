@@ -95,3 +95,13 @@ export const U = {
   cloudShade: { value: atmo.cloudShade },
   aurora: { value: 0.5 },
 };
+
+/** shared 3D → DOM bridge: the HUD projects labels from these every frame */
+export const scene3d = {
+  camera: null as THREE.Camera | null,
+  anchors: Array.from({ length: 10 }, () => new THREE.Vector3()),
+  build: 0, // line drawings gathering into the tower (0..1)
+  fill: 0, // solid surfaces fading in (0..1)
+  explode: 0, // exploded technical view (0..1)
+  beam: 0, // lamp / beam strength (0..1)
+};

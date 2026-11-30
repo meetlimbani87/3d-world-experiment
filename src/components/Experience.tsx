@@ -3,8 +3,8 @@ import { Suspense, useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import * as THREE from "three";
-import { Motes, Rig, Studio } from "./world/Atmosphere";
-import { Markers, Prism } from "./world/Prism";
+import { Backdrop, Dust, Rig } from "./world/Atmosphere";
+import { Faro, Markers } from "./world/Lighthouse";
 import { PostFX } from "./world/PostFX";
 import { Tier, stepLoaded, ui } from "@/lib/state";
 
@@ -36,11 +36,11 @@ function World({ tier, perf }: { tier: Tier; perf: number }) {
   return (
     <>
       <Rig tier={tier} />
-      <Studio />
-      <Motes tier={tier} />
+      <Backdrop />
+      <Dust tier={tier} />
       <Base />
       <Suspense fallback={null}>
-        <Prism tier={tier} />
+        <Faro tier={tier} />
       </Suspense>
       <Markers />
       {tier === "high" && <PostFX perf={perf} />}
@@ -59,7 +59,7 @@ export default function Experience({ env }: { env: Env }) {
     <Canvas
       key={key}
       dpr={dpr}
-            camera={{ fov: 30, near: 0.02, far: 300, position: [0, 1.5, 15] }}
+            camera={{ fov: 32, near: 0.2, far: 2000, position: [64, 52, 68] }}
       gl={{
         antialias: tier === "low",
         powerPreference: "high-performance",

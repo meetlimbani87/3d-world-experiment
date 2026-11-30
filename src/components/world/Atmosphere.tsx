@@ -1,11 +1,10 @@
 "use client";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import { ATMO_KEYS, islandIndexAt, sampleJourney } from "@/lib/world";
-import { atmo, journey, ui, uTime, U, Tier } from "@/lib/state";
-import { makeMoteMaterial, makeStudioMaterial } from "@/lib/materials";
+import { atmo, journey, scene3d, ui, uTime, U, Tier } from "@/lib/state";
+import { makeBackdropMaterial, makeDustMaterial } from "@/lib/materials";
 import { mulberry32, smoothstep } from "@/lib/noise";
 
 const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
@@ -28,41 +27,29 @@ function blendAtmo(p: number) {
   const az = a.az + (b.az - a.az) * u, el = a.el + (b.el - a.el) * u;
   atmo.sunDir.set(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)).normalize();
   mixC(atmo.sunColor, a.sun, b.sun);
-  mixC(atmo.hemiSky, a.hemiSky, b.hemiSky);
-  mixC(atmo.hemiGround, a.hemiGround, b.hemiGround);
   mixC(atmo.fog, a.fog, b.fog);
   mixC(atmo.skyTop, a.skyTop, b.skyTop);
   mixC(atmo.skyHorizon, a.skyHorizon, b.skyHorizon);
-  mixC(atmo.cloudLight, a.cloudLight, b.cloudLight);
-  mixC(atmo.cloudShade, a.cloudShade, b.cloudShade);
-  const m = (x: number, y: number) => x + (y - x) * u;
-  atmo.sunI = m(a.sunI, b.sunI);
-  atmo.hemiI = m(a.hemiI, b.hemiI);
-  atmo.fogD = m(a.fogD, b.fogD);
-  atmo.exposure = m(a.exposure, b.exposure);
-  atmo.env = m(a.env, b.env);
-  atmo.aurora = m(a.aur, b.aur);
-  atmo.lamp = m(a.lamp, b.lamp);
+  atmo.fogD = a.fogD + (b.fogD - a.fogD) * u;
+  atmo.aurora = a.aur + (b.aur - a.aur) * u;
 }
 
 const pos = { x: 0, y: 0, z: 0 }, look = { x: 0, y: 0, z: 0 };
 const _look = new THREE.Vector3(), _back = new THREE.Vector3(), _right = new THREE.Vector3();
 
 export function Rig({ tier }: { tier: Tier }) {
+  void tier;
   const { camera, scene, gl } = useThree();
-  const sun = useRef<THREE.DirectionalLight>(null!);
-  const hemi = useRef<THREE.HemisphereLight>(null!);
-  const lamp = useRef<THREE.PointLight>(null!);
-  const fog = useMemo(() => new THREE.FogExp2("#04050a", 0.018), []);
   const lastFov = useRef(0);
   const reduced = ui.get().reducedMotion;
 
   useEffect(() => {
     const w = window as unknown as { __skybound?: Record<string, unknown> };
     w.__skybound = Object.assign(w.__skybound ?? {}, { camera });
-    scene.fog = fog;
-    return () => { scene.fog = null; };
-  }, [scene, fog, camera]);
+    scene3d.camera = camera;
+    scene.fog = null;
+    return () => { scene3d.camera = null; };
+  }, [scene, camera]);
 
   useFrame((_, dtRaw) => {
     const dt = Math.min(dtRaw, 0.05);
@@ -79,44 +66,37 @@ export function Rig({ tier }: { tier: Tier }) {
     if (io > 0.0005) {
       _back.set(pos.x - look.x, pos.y - look.y, pos.z - look.z).normalize();
       const e = io * io;
-      pos.x += _back.x * 16 * e; pos.y += _back.y * 16 * e + 3 * e; pos.z += _back.z * 16 * e;
+      pos.x += _back.x * 46 * e; pos.y += _back.y * 46 * e + 14 * e; pos.z += _back.z * 46 * e;
     }
     if (!reduced) {
       pointer.sx += (pointer.x - pointer.sx) * (1 - Math.exp(-dt * 2.2));
       pointer.sy += (pointer.y - pointer.sy) * (1 - Math.exp(-dt * 2.2));
       _look.set(look.x - pos.x, 0, look.z - pos.z).normalize();
       _right.set(-_look.z, 0, _look.x);
-      const t = uTime.value;
-      const k = 0.18;
-      pos.x += _right.x * pointer.sx * k + Math.sin(t * 0.31) * 0.02;
-      pos.y += -pointer.sy * k * 0.6 + Math.sin(t * 0.23) * 0.015;
+      const t = uTime.value, k = 1.6;
+      pos.x += _right.x * pointer.sx * k + Math.sin(t * 0.31) * 0.12;
+      pos.y += -pointer.sy * k * 0.6 + Math.sin(t * 0.23) * 0.09;
       pos.z += _right.z * pointer.sx * k;
-      look.y += -pointer.sy * 0.12;
+      look.y += -pointer.sy * 0.9;
     }
     camera.position.set(pos.x, pos.y, pos.z);
     camera.lookAt(look.x, look.y, look.z);
     const cam = camera as THREE.PerspectiveCamera;
-    const aspectFov = cam.aspect < 1 ? fov + (1 - cam.aspect) * 22 : fov;
+    const aspectFov = cam.aspect < 1 ? fov + (1 - cam.aspect) * 24 : fov;
     if (Math.abs(aspectFov - lastFov.current) > 0.01) { cam.fov = aspectFov; cam.updateProjectionMatrix(); lastFov.current = aspectFov; }
     atmo.camPos.copy(camera.position);
 
     blendAtmo(Math.min(1, p));
-    scene.fog = fog;
-    fog.color.copy(atmo.fog);
-    fog.density = atmo.fogD;
     U.fogDensity.value = atmo.fogD;
-    U.aurora.value = atmo.aurora;
     gl.setClearColor(atmo.fog);
-    scene.environmentIntensity = atmo.env;
 
-    const L = sun.current, H = hemi.current, P = lamp.current;
-    if (L) {
-      L.color.copy(atmo.sunColor);
-      L.intensity = atmo.sunI;
-      L.position.set(atmo.sunDir.x * 20, atmo.sunDir.y * 20, atmo.sunDir.z * 20);
-    }
-    if (H) { H.color.copy(atmo.hemiSky); H.groundColor.copy(atmo.hemiGround); H.intensity = atmo.hemiI; }
-    if (P) { P.position.set(pos.x, pos.y + 0.1, pos.z); P.intensity = atmo.lamp * 2.2 + 0.05; }
+    // the choreography of the object itself, driven by the same journey progress
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    scene3d.build = ease(smoothstep(0.0, 0.2, p) * (reduced ? 1 : 1));
+    scene3d.fill = smoothstep(0.13, 0.22, p);
+    scene3d.explode = ease(smoothstep(0.3, 0.42, p) * (1 - smoothstep(0.68, 0.8, p)));
+    scene3d.beam = smoothstep(0.42, 0.6, p) * 0.9 + 0.1 * smoothstep(0.6, 0.75, p);
+    U.aurora.value = scene3d.beam;
 
     const idx = islandIndexAt(p);
     if (idx !== journey.island) journey.island = idx;
@@ -124,53 +104,43 @@ export function Rig({ tier }: { tier: Tier }) {
     if (st.island !== idx || Math.abs(st.progress - p) > 0.0015) ui.set({ island: idx, progress: p });
   });
 
-  return (
-    <>
-      <hemisphereLight ref={hemi} args={["#ffffff", "#222222", 1]} />
-      <directionalLight ref={sun} intensity={1.2} />
-      <pointLight ref={lamp} color="#8fe0ff" distance={9} decay={2} />
-      {/* four soft boxes: they only exist as reflections, which is exactly what makes glass look like glass */}
-      <Environment resolution={256} frames={1} environmentIntensity={0.9}>
-        <Lightformer form="rect" intensity={5} color="#ffffff" position={[0, 9, 0]} rotation-x={Math.PI / 2} scale={[11, 11, 1]} />
-        <Lightformer form="rect" intensity={9} color="#f4f7ff" position={[-9, 3, 2]} rotation-y={Math.PI / 2} scale={[1.4, 9, 1]} />
-        <Lightformer form="rect" intensity={7} color="#9fc4ff" position={[9, 3, -3]} rotation-y={-Math.PI / 2} scale={[1.2, 9, 1]} />
-        <Lightformer form="rect" intensity={4} color="#ffd9b0" position={[0, 3, -10]} scale={[9, 3, 1]} />
-        <Lightformer form="ring" intensity={2.5} color="#ffffff" position={[3, 5, 8]} scale={3} />
-        <Lightformer form="rect" intensity={0.5} color="#2a3550" position={[0, -6, 0]} rotation-x={Math.PI / 2} scale={[30, 30, 1]} />
-      </Environment>
-      <group visible={tier === "high" || true} />
-    </>
-  );
+  return null;
 }
 
-export function Studio() {
-  const mat = useMemo(() => makeStudioMaterial(), []);
+export function Backdrop() {
+  const mat = useMemo(() => makeBackdropMaterial(), []);
   const ref = useRef<THREE.Mesh>(null!);
   useFrame(() => { ref.current.position.copy(atmo.camPos); });
   return (
     <mesh ref={ref} material={mat} renderOrder={-10} frustumCulled={false}>
-      <sphereGeometry args={[120, 32, 16]} />
+      <sphereGeometry args={[900, 32, 16]} />
     </mesh>
   );
 }
 
-export function Motes({ tier }: { tier: Tier }) {
-  const count = tier === "high" ? 700 : 240;
-  const box = 16;
-  const mat = useMemo(() => makeMoteMaterial(tier === "high" ? 2.2 : 2.6, box), [tier]);
+/** drifting dust; it only becomes visible where the beam sweeps through it */
+export function Dust({ tier }: { tier: Tier }) {
+  const count = tier === "high" ? 1800 : 600;
+  const mat = useMemo(() => makeDustMaterial(), []);
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry();
     const rng = mulberry32(5);
     const p = new Float32Array(count * 3), s = new Float32Array(count);
-    for (let i = 0; i < count; i++) { p[i * 3] = rng(); p[i * 3 + 1] = rng(); p[i * 3 + 2] = rng(); s[i] = rng(); }
+    for (let i = 0; i < count; i++) {
+      const r = 6 + Math.pow(rng(), 0.7) * 95, a = rng() * Math.PI * 2;
+      p[i * 3] = Math.cos(a) * r; p[i * 3 + 1] = rng() * 70; p[i * 3 + 2] = Math.sin(a) * r; s[i] = rng();
+    }
     g.setAttribute("position", new THREE.BufferAttribute(p, 3));
     g.setAttribute("aSeed", new THREE.BufferAttribute(s, 1));
     return g;
   }, [count]);
   const { gl } = useThree();
   useFrame(() => {
+    const phi = uTime.value * 0.35;
+    (mat.uniforms.uDir.value as THREE.Vector3).set(Math.cos(phi), 0.02, Math.sin(phi)).normalize();
+    (mat.uniforms.uOrigin.value as THREE.Vector3).copy(scene3d.anchors[5]);
+    mat.uniforms.uBeam.value = scene3d.beam;
     mat.uniforms.uPx.value = gl.getPixelRatio();
-    (mat.uniforms.uCam.value as THREE.Vector3).copy(atmo.camPos);
   });
   return <points geometry={geo} material={mat} frustumCulled={false} renderOrder={7} />;
 }

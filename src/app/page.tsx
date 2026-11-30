@@ -19,11 +19,11 @@ export default function Page() {
 
   if (env && !env.webgl) return <Fallback reason="WebGL is unavailable" />;
   return (
-    <main className="relative bg-[#0b0d12]">
+    <main className="relative bg-[#a3a8b4]">
       {env && <Experience env={env} />}
       <Journey mobile={!!env && env.tier === "low"} />
       <HUD />
-      <noscript><p style={{ position: "fixed", inset: 0, color: "#fff", padding: "2rem" }}>PRISM needs JavaScript to render its 3D world.</p></noscript>
+      <noscript><p style={{ position: "fixed", inset: 0, color: "#fff", padding: "2rem" }}>FARO needs JavaScript to render its 3D world.</p></noscript>
     </main>
   );
 }

@@ -21,326 +21,258 @@ float fbm2(vec2 p){
   float a = 0.5, s = 0.0;
   for(int i=0;i<4;i++){ s += a*vnoise(p); p = p*2.03 + 17.1; a *= 0.5; }
   return s / 0.9375;
-}
-vec3 spec(float t){ return 0.5 + 0.5 * cos(6.28318 * (t + vec3(0.0, 0.33, 0.67))); }
-vec3 hsv2rgb(vec3 c){ vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0); return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y); }`;
+}`;
 
 const END = "\n        #include <tonemapping_fragment>\n        #include <colorspace_fragment>";
-const sharedFog = () => ({ uFogColor: U.fogColor, uFogDensity: U.fogDensity, uTime: U.time });
+const fog = () => ({ uFogColor: U.fogColor, uFogDensity: U.fogDensity, uTime: U.time });
 
-// ------------------------------------------------------------------ studio backdrop
-export function makeStudioMaterial() {
+// ------------------------------------------------------------------ pale studio fog backdrop
+export function makeBackdropMaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
-    uniforms: { ...sharedFog(), uTop: U.skyTop, uHorizon: U.skyHorizon, uK: U.aurora },
+    uniforms: { ...fog(), uTop: U.skyTop, uHorizon: U.skyHorizon },
     vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: /* glsl */ `
-      precision highp float;
-      varying vec3 vDir;
-      uniform vec3 uTop, uHorizon; uniform float uK;
+      precision highp float; varying vec3 vDir; uniform vec3 uTop, uHorizon;
       ${NOISE_GLSL}
-      ${FOG_GLSL.replace("vec3 applyFog", "vec3 applyFogUnused")}
+      ${FOG_GLSL}
       void main(){
         vec3 d = normalize(vDir);
-        vec3 col = mix(uHorizon, uTop, smoothstep(-0.15, 0.85, d.y));
-        float g = pow(max(dot(d, normalize(vec3(0.0, 0.1, -1.0))), 0.0), 28.0);
-        col += spec(d.x * 1.2 + uTime * 0.015) * g * (0.02 + uK * 0.1);
-        col = mix(col, uFogColor, clamp(uFogDensity * 6.0, 0.0, 1.0));
-        col += (hash21(gl_FragCoord.xy + fract(uTime) * 91.0) - 0.5) * 0.007;
+        vec3 col = mix(uHorizon, uTop, smoothstep(-0.25, 0.95, d.y));
+        col = mix(col, uFogColor, smoothstep(0.05, -0.3, d.y));
+        col += (hash21(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * 0.012;
         gl_FragColor = vec4(col, 1.0);${END}
       }`,
   });
 }
 
-// ------------------------------------------------------------------ dust motes drifting in the studio light
-export function makeMoteMaterial(size: number, box: number) {
+// ------------------------------------------------------------------ the drafting-table floor: rings, ticks and a soft glow
+export function makeGroundMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { ...sharedFog(), uSize: { value: size }, uPx: { value: 1 }, uBox: { value: box }, uCam: { value: new THREE.Vector3() } },
-    vertexShader: /* glsl */ `
-      attribute float aSeed;
-      uniform float uTime, uSize, uPx, uBox; uniform vec3 uCam;
-      varying float vA;
-      void main(){
-        vec3 p = position;
-        p.y += uTime * 0.012 * (0.4 + aSeed);
-        p.x += sin(uTime * 0.2 + aSeed * 40.0) * 0.01;
-        vec3 w = uCam + (fract(p - uCam / uBox) - 0.5) * uBox;
-        vec4 mv = viewMatrix * vec4(w, 1.0);
-        float dist = -mv.z;
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = uSize * uPx * (0.4 + aSeed) * (5.0 / max(dist, 0.3));
-        vA = smoothstep(0.4, 2.0, dist) * (1.0 - smoothstep(uBox * 0.3, uBox * 0.5, dist)) * (0.25 + 0.75 * aSeed);
-      }`,
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { ...fog(), uBuild: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      precision highp float; varying float vA;
-      void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vec3(0.8, 0.9, 1.0) * a * vA * 0.7, a * vA);${END} }`,
-  });
-}
-
-// ------------------------------------------------------------------ simulated water
-const ENV_GLSL = /* glsl */ `
-vec3 envStudio(vec3 R){
-  vec3 c = vec3(0.006, 0.01, 0.018);
-  c += vec3(0.9, 0.97, 1.0) * pow(max(R.y, 0.0), 30.0) * 1.1;
-  c += vec3(0.95, 0.97, 1.0) * pow(max(dot(R, normalize(vec3(-0.9, 0.35, 0.25))), 0.0), 60.0) * 4.5;
-  c += vec3(0.5, 0.75, 1.0) * pow(max(dot(R, normalize(vec3(0.9, 0.3, -0.35))), 0.0), 60.0) * 4.0;
-  c += vec3(1.0, 0.88, 0.75) * pow(max(dot(R, normalize(vec3(0.0, 0.3, -1.0))), 0.0), 36.0) * 2.5;
-  return c;
-}
-float caustic(vec2 p){
-  float n = fbm2(p * 3.0 + vec2(uTime * 0.12, -uTime * 0.09));
-  return pow(1.0 - abs(2.0 * n - 1.0), 6.0);
-}`;
-
-// the air/water interface of the simulated fluid (marching-cubes mesh).
-// Front faces = seen from the air; back faces = seen from inside the water (Snell's window / total internal reflection).
-export function makeFluidMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    uniforms: { ...sharedFog() },
-    vertexShader: /* glsl */ `
-      varying vec3 vW; varying vec3 vN;
-      void main(){
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: /* glsl */ `
-      precision highp float;
-      varying vec3 vW; varying vec3 vN;
+      precision highp float; varying vec3 vW; uniform float uBuild;
       ${NOISE_GLSL}
       ${FOG_GLSL}
-      ${ENV_GLSL}
       void main(){
-        bool below = !gl_FrontFacing;
-        vec3 N = normalize(vN);
-        // fine ripples on top of the simulated surface (the particle field is coarse)
-        vec2 q = vW.xz * 9.0 + vec2(uTime * 0.35, -uTime * 0.27) + vW.y * 5.0;
-        vec3 rip = vec3(vnoise(q) - 0.5, vnoise(q + 7.3) - 0.5, vnoise(q * 1.7 - 3.1) - 0.5);
-        N = normalize(N + rip * 0.2);
-        vec3 Ns = below ? -N : N;
-        vec3 V = normalize(cameraPosition - vW);
-        float cosi = clamp(dot(Ns, V), 0.0, 1.0);
-        float F = 0.02 + 0.98 * pow(1.0 - cosi, 5.0);
-        vec3 R = reflect(-V, Ns);
-        float cs = caustic(vW.xz * 1.4 + vW.y);
-        float nz = fbm2(vW.xz * 7.0 + vW.y * 3.0 + uTime * 0.2);
-        vec3 col; float alpha;
-        if (!below) {
-          vec3 refl = envStudio(R);
-          vec3 deep = vec3(0.012, 0.07, 0.1) + vec3(0.05, 0.16, 0.2) * cs;
-          col = mix(deep, refl, F);
-          alpha = mix(0.3, 0.95, F);
-        } else {
-          vec3 T = refract(-V, Ns, 1.33);
-          bool tir = length(T) < 0.001;
-          vec3 win = tir ? vec3(0.0) : (vec3(0.1, 0.42, 0.55) + envStudio(normalize(T)) * 0.22) * (0.5 + 1.0 * cs + 0.35 * nz) * (1.0 - F);
-          vec3 inner = vec3(0.02, 0.11, 0.15) + vec3(0.2, 0.62, 0.8) * cs * 0.6 + vec3(0.1, 0.3, 0.38) * nz * 0.25;
-          col = mix(win, inner, tir ? 1.0 : 0.0) + inner * 0.25 * F;
-          alpha = 0.96;
-        }
+        float r = length(vW.xz);
+        float ang = atan(vW.z, vW.x) / 6.28318;
+        float ring = 0.0;
+        for (int i = 1; i < 9; i++) { float rr = float(i) * 9.0; ring += smoothstep(0.09, 0.0, abs(r - rr)) * (0.6 / (1.0 + float(i) * 0.25)); }
+        float tick = step(0.94, fract(ang * 72.0)) * smoothstep(54.0, 24.0, r) * smoothstep(22.0, 27.0, r);
+        float glow = exp(-r * 0.045);
+        float grain = fbm2(vW.xz * 0.25) * 0.5 + 0.5;
+        vec3 col = mix(uFogColor, vec3(0.97, 0.98, 1.0), 0.18 + glow * 0.55 + grain * 0.05);
+        col += vec3(1.0) * (ring * 0.3 + tick * 0.22) * (0.4 + 0.6 * uBuild);
+        float alpha = smoothstep(260.0, 60.0, r);
         col = applyFog(col, distance(cameraPosition, vW));
         gl_FragColor = vec4(col, alpha);${END}
       }`,
   });
 }
 
-// the water *body*: a box clipped by the simulation's height field, so the volume exactly follows the real water
-export function makeWaterVolumeMaterial(half: number, tex: THREE.Texture) {
+// ------------------------------------------------------------------ stone: soft pale shading + a block pattern that follows uv
+export function makeStoneMaterial(rows: number, cols: number, tint = new THREE.Color(0.84, 0.86, 0.9)) {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    uniforms: { ...sharedFog(), uTex: { value: tex }, uHalf: { value: half } },
+    transparent: true, depthWrite: true, side: THREE.DoubleSide, fog: false,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    uniforms: { ...fog(), uSunDir: U.sunDir, uFill: { value: 0 }, uRows: { value: rows }, uCols: { value: cols }, uHi: { value: 0 }, uTint: { value: tint } },
     vertexShader: /* glsl */ `
-      varying vec3 vL; varying vec3 vW;
-      void main(){ vL = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      varying vec2 vUv; varying vec3 vW; varying vec3 vN;
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      precision highp float;
-      varying vec3 vL; varying vec3 vW;
-      uniform sampler2D uTex; uniform float uHalf;
+      precision highp float; varying vec2 vUv; varying vec3 vW; varying vec3 vN;
+      uniform vec3 uSunDir, uTint; uniform float uFill, uRows, uCols, uHi;
       ${NOISE_GLSL}
       ${FOG_GLSL}
-      ${ENV_GLSL}
       void main(){
-        vec2 uv = (vL.xz + uHalf) / (2.0 * uHalf);
-        float top = texture2D(uTex, uv).r * (2.0 * uHalf) - uHalf;
-        if (vL.y > top) discard;
-        float depth = clamp((top - vL.y) / 1.4, 0.0, 1.0);
-        vec3 V = normalize(cameraPosition - vW);
-        vec3 N = normalize(cross(dFdx(vW), dFdy(vW)));
-        if (dot(N, V) < 0.0) N = -N;
-        float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
-        float cs = caustic(vW.xz * 1.6 + vW.y * 1.1);
-        // light enters from above, so the water glows near the surface and darkens with depth
-        vec3 col = vec3(0.06, 0.36, 0.5) * (0.35 + 0.65 * (1.0 - depth)) + vec3(0.3, 0.85, 1.05) * cs * (0.25 + 0.7 * (1.0 - depth));
-        col += envStudio(reflect(-V, N)) * fres * 0.5;
-        float edge = smoothstep(0.05, 0.0, top - vL.y);
-        col += vec3(0.7, 0.95, 1.0) * edge * 0.8;
-        float alpha = 0.1 + 0.22 * (1.0 - depth) * cs + 0.12 * (1.0 - depth) + 0.5 * fres + edge * 0.5;
+        if (uFill < 0.01) discard;
+        vec3 N = normalize(vN); vec3 V = normalize(cameraPosition - vW);
+        if (!gl_FrontFacing) N = -N;
+        vec2 g = vec2(vUv.x * uCols + mod(floor(vUv.y * uRows), 2.0) * 0.5, vUv.y * uRows);
+        vec2 f = fract(g), id = floor(g);
+        float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+        float mortar = smoothstep(0.0, 0.07, d);
+        float tone = 0.94 + (hash21(id) - 0.5) * 0.1;
+        vec3 col = uTint * tone * mix(0.8, 1.0, mortar);
+        float diff = max(dot(N, normalize(uSunDir)), 0.0);
+        col *= 0.42 + 0.5 * (0.5 + 0.5 * N.y) + 0.5 * diff;
+        float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
+        col += vec3(0.9, 0.95, 1.0) * fres * (0.28 + 0.4 * uHi);
+        col += vec3(0.55, 0.75, 1.0) * uHi * 0.18;
         col = applyFog(col, distance(cameraPosition, vW));
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));${END}
+        gl_FragColor = vec4(col, uFill);${END}
       }`,
   });
 }
 
-// real droplets / spray: the simulation's own particles that are fast or isolated, drawn as sparkles
-export function makeDropletMaterial(size: number) {
+// ------------------------------------------------------------------ glowing outlines that fly in and assemble
+export function makeLineMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { ...sharedFog(), uSize: { value: size }, uPx: { value: 1 } },
+    uniforms: { ...fog(), uBuild: { value: 0 }, uHi: { value: 0 }, uAmp: { value: 1 } },
     vertexShader: /* glsl */ `
-      attribute float aAmt; attribute float aSeed;
-      uniform float uSize, uPx, uTime;
-      varying float vA;
+      attribute vec3 aScatter; attribute float aDelay;
+      uniform float uBuild, uTime;
+      varying float vA; varying float vDist;
       void main(){
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        float dist = -mv.z;
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = min(uSize * uPx * (0.5 + aSeed) * (1.6 / max(dist, 0.12)), 22.0 * uPx);
-        vA = aAmt * smoothstep(0.3, 0.9, dist) * (0.55 + 0.45 * sin(uTime * 9.0 + aSeed * 90.0));
+        float e = smoothstep(aDelay, aDelay + 0.38, uBuild * 1.45);
+        e = e * e * (3.0 - 2.0 * e);
+        vec3 drift = aScatter + vec3(sin(uTime * 0.2 + aDelay * 30.0), cos(uTime * 0.17 + aDelay * 20.0), sin(uTime * 0.13 + aDelay * 11.0)) * 0.8;
+        vec3 p = mix(position + drift, position, e);
+        vec4 w = modelMatrix * vec4(p, 1.0);
+        vDist = distance(cameraPosition, w.xyz);
+        vA = mix(0.28, 1.0, e);
+        gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
-      precision highp float; varying float vA;
+      precision highp float; varying float vA; varying float vDist; uniform float uHi, uAmp;
+      ${NOISE_GLSL}
+      ${FOG_GLSL}
       void main(){
-        float d = length(gl_PointCoord - 0.5);
-        float a = smoothstep(0.5, 0.0, d);
-        gl_FragColor = vec4(vec3(0.85, 0.97, 1.0) * a * vA * 1.5, a * vA);${END}
+        vec3 col = vec3(1.0) * vA * (0.75 + 0.9 * uHi) * uAmp;
+        col = mix(col, uFogColor * 0.0, clamp(1.0 - exp(-uFogDensity * uFogDensity * vDist * vDist * 1.5), 0.0, 1.0));
+        gl_FragColor = vec4(col, vA * (0.8 + 0.5 * uHi) * uAmp);${END}
       }`,
   });
 }
 
-// ------------------------------------------------------------------ bubbles rising inside the water (positions come from the CPU)
-export function makeBubbleMaterial(size: number) {
+// ------------------------------------------------------------------ floating drawing fragments (triangles) in the background
+export function makeFragmentMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { ...fog(), uBuild: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute float aSeed; attribute vec3 aCenter;
+      uniform float uTime, uBuild;
+      varying float vA;
+      mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+      void main(){
+        vec3 rel = position - aCenter;
+        rel.xz = rot(uTime * 0.05 * (aSeed - 0.5) * 4.0) * rel.xz;
+        vec3 p = aCenter + rel + vec3(sin(uTime * 0.07 + aSeed * 40.0), sin(uTime * 0.05 + aSeed * 17.0) * 0.6, cos(uTime * 0.06 + aSeed * 23.0)) * 1.6;
+        vec4 w = modelMatrix * vec4(p, 1.0);
+        float dist = distance(cameraPosition, w.xyz);
+        vA = (0.5 + 0.5 * aSeed) * smoothstep(8.0, 30.0, dist) * (1.0 - smoothstep(110.0, 190.0, dist)) * (0.35 + 0.65 * (1.0 - uBuild * 0.55));
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `precision highp float; varying float vA; void main(){ gl_FragColor = vec4(vec3(1.0) * vA, vA * 0.55);${END} }`,
+  });
+}
+
+/** tiny digits scattered among the fragments, drawn from a canvas atlas (monospace) */
+export function makeNumberMaterial(atlas: THREE.Texture) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { ...sharedFog(), uSize: { value: size }, uPx: { value: 1 } },
+    uniforms: { ...fog(), uAtlas: { value: atlas }, uPx: { value: 1 } },
     vertexShader: /* glsl */ `
-      attribute float aSeed;
-      uniform float uSize, uPx;
-      varying float vA;
+      attribute float aSeed; attribute float aIdx;
+      uniform float uTime, uPx;
+      varying float vA; varying float vIdx;
       void main(){
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec3 p = position + vec3(sin(uTime * 0.07 + aSeed * 40.0), sin(uTime * 0.05 + aSeed * 17.0) * 0.6, cos(uTime * 0.06 + aSeed * 23.0)) * 1.6;
+        vec4 mv = viewMatrix * modelMatrix * vec4(p, 1.0);
         float dist = -mv.z;
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = uSize * uPx * (0.25 + aSeed * aSeed) * (3.0 / max(dist, 0.15));
-        vA = smoothstep(0.05, 0.4, dist);
+        gl_PointSize = 26.0 * uPx * clamp(60.0 / dist, 0.35, 1.2);
+        vA = smoothstep(10.0, 34.0, dist) * (1.0 - smoothstep(100.0, 170.0, dist)) * (0.5 + 0.5 * aSeed);
+        vIdx = aIdx;
       }`,
     fragmentShader: /* glsl */ `
-      precision highp float; varying float vA;
+      precision highp float; varying float vA; varying float vIdx; uniform sampler2D uAtlas;
       void main(){
-        vec2 c = gl_PointCoord - 0.5; float d = length(c);
-        if (d > 0.5) discard;
-        float rim = smoothstep(0.5, 0.42, d) * smoothstep(0.2, 0.42, d);
-        float hi = smoothstep(0.12, 0.0, length(c - vec2(-0.14, 0.14)));
-        float a = (rim * 0.75 + hi) * vA;
-        gl_FragColor = vec4(vec3(0.8, 0.95, 1.0) * (0.6 + hi), a);${END}
+        vec2 cell = vec2(mod(vIdx, 10.0), floor(vIdx / 10.0));
+        vec2 uv = (cell + vec2(gl_PointCoord.x, 1.0 - gl_PointCoord.y)) / 10.0;
+        float a = texture2D(uAtlas, uv).r * vA;
+        if (a < 0.02) discard;
+        gl_FragColor = vec4(vec3(1.0) * a, a);${END}
       }`,
   });
 }
 
-// ------------------------------------------------------------------ light shafts from the surface (additive cones)
-export function makeShaftMaterial() {
+// ------------------------------------------------------------------ lantern glass
+export function makeGlassMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { ...sharedFog(), uK: { value: 0 } },
-    vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    uniforms: { ...fog(), uBeam: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec3 vW; varying vec3 vN; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      precision highp float; varying vec2 vUv; varying vec3 vW; uniform float uK;
+      precision highp float; varying vec3 vW; varying vec3 vN; uniform float uBeam;
       ${NOISE_GLSL}
+      ${FOG_GLSL}
       void main(){
-        float a = pow(vUv.y, 1.5) * (0.5 + 0.5 * vnoise(vec2(vUv.x * 14.0 + uTime * 0.3, vUv.y * 3.0 - uTime * 0.5)));
-        a *= 0.5 + 0.5 * sin(uTime * 0.7 + vW.x * 3.0);
-        vec3 col = vec3(0.55, 0.9, 1.0);
-        gl_FragColor = vec4(col * a * uK * 0.6, a * uK * 0.4);${END}
+        vec3 V = normalize(cameraPosition - vW);
+        float fres = pow(1.0 - abs(dot(normalize(vN), V)), 2.5);
+        vec3 col = mix(vec3(0.82, 0.88, 1.0), vec3(1.0, 0.86, 0.6), uBeam * 0.6) * (0.5 + fres);
+        col = applyFog(col, distance(cameraPosition, vW));
+        gl_FragColor = vec4(col, 0.05 + 0.45 * fres + 0.12 * uBeam);${END}
       }`,
   });
 }
 
-// ------------------------------------------------------------------ floor caustics thrown by the water
-export function makeFloorCausticMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    uniforms: { ...sharedFog() },
-    vertexShader: /* glsl */ `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `
-      precision highp float; varying vec3 vW;
-      ${NOISE_GLSL}
-      vec2 h22(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
-      float web(vec2 p){
-        vec2 ip = floor(p), fp = fract(p); float f1 = 9.0, f2 = 9.0;
-        for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-          vec2 g = vec2(float(i), float(j)); vec2 o = h22(ip + g);
-          o = 0.5 + 0.5 * sin(uTime * 0.55 + 6.2831 * o);
-          float d = length(g + o - fp);
-          if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
-        }
-        return pow(1.0 - smoothstep(0.0, 0.14, f2 - f1), 2.0);
-      }
-      void main(){
-        vec2 p = vW.xz;
-        float r = max(abs(p.x), abs(p.y));
-        float inner = smoothstep(3.1, 1.0, r);
-        float c = web(p * 1.5 + vec2(uTime * 0.04, 0.0)) + 0.6 * web(p * 2.9 - vec2(0.0, uTime * 0.06));
-        float glow = exp(-max(r - 1.15, 0.0) * 1.7);
-        vec3 col = vec3(0.35, 0.85, 1.1) * (c * inner * 1.5 + glow * 0.22);
-        gl_FragColor = vec4(col, (c * inner + glow * 0.3) * 0.6);${END}
-      }`,
-  });
-}
-
-// ------------------------------------------------------------------ spectrum: floor fan + incoming beam + 7 rays
-export function makeFanMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { ...sharedFog(), uK: U.aurora },
-    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      precision highp float; varying vec2 vUv; uniform float uK;
-      ${NOISE_GLSL}
-      void main(){
-        float hue = (1.0 - vUv.x) * 0.78;                       // red bends least, violet most
-        vec3 c = hsv2rgb(vec3(hue, 0.85, 1.0));
-        float along = smoothstep(0.0, 0.06, vUv.y) * pow(1.0 - vUv.y, 1.3);
-        float bands = 0.7 + 0.3 * cos(vUv.x * 7.0 * 6.28318);
-        float edge = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
-        float sh = 0.85 + 0.15 * vnoise(vec2(vUv.x * 40.0, vUv.y * 6.0 - uTime * 0.4));
-        float a = along * bands * edge * sh * uK;
-        gl_FragColor = vec4(c * a * 1.7, a * 0.7);${END}
-      }`,
-  });
-}
-
-export function makeRayMaterial(hue: number) {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { ...sharedFog(), uK: U.aurora, uHue: { value: hue } },
-    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      precision highp float; varying vec2 vUv; uniform float uK, uHue;
-      ${NOISE_GLSL}
-      void main(){
-        float core = pow(1.0 - abs(vUv.x * 2.0 - 1.0), 2.5);
-        float along = smoothstep(0.0, 0.03, vUv.y) * pow(1.0 - vUv.y, 0.9);
-        vec3 c = hsv2rgb(vec3(uHue, 0.75, 1.0));
-        float a = core * along * uK;
-        gl_FragColor = vec4(c * a * 2.8, a * 0.8);${END}
-      }`,
-  });
-}
-
+// ------------------------------------------------------------------ the beam (additive cone, soft edges)
 export function makeBeamMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
-    uniforms: { ...sharedFog(), uK: U.aurora },
-    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    uniforms: { ...fog(), uBeam: { value: 0 }, uGain: { value: 1 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; varying vec3 vW; varying vec3 vN; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
-      precision highp float; varying vec2 vUv; uniform float uK;
+      precision highp float; varying vec2 vUv; varying vec3 vW; varying vec3 vN; uniform float uBeam, uGain;
       ${NOISE_GLSL}
+      ${FOG_GLSL}
       void main(){
-        float core = pow(1.0 - abs(vUv.x * 2.0 - 1.0), 2.2);
-        float a = core * smoothstep(0.0, 0.08, vUv.y) * (0.8 + 0.2 * vnoise(vec2(vUv.y * 20.0 - uTime * 1.5, 1.0))) * uK;
-        gl_FragColor = vec4(vec3(1.0, 0.98, 0.95) * a * 2.4, a * 0.8);${END}
+        vec3 V = normalize(cameraPosition - vW);
+        float side = pow(abs(dot(normalize(vN), V)), 1.4);
+        float along = pow(1.0 - vUv.y, 1.15) * smoothstep(0.0, 0.03, vUv.y);
+        float streak = 0.65 + 0.35 * vnoise(vec2(vUv.x * 18.0 + uTime * 0.25, vUv.y * 6.0 - uTime * 0.9));
+        float a = side * along * streak * uBeam * uGain;
+        vec3 col = mix(vec3(1.0, 0.8, 0.5), vec3(1.0, 0.96, 0.88), side);
+        col = applyFog(col, distance(cameraPosition, vW) * 0.5);
+        gl_FragColor = vec4(col * a * 1.6, a * 0.7);${END}
       }`,
+  });
+}
+
+// ------------------------------------------------------------------ dust that the beam lights as it passes
+export function makeDustMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { ...fog(), uBeam: { value: 0 }, uDir: { value: new THREE.Vector3(1, 0, 0) }, uOrigin: { value: new THREE.Vector3(0, 24, 0) }, uPx: { value: 1 } },
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime, uBeam, uPx; uniform vec3 uDir, uOrigin;
+      varying float vA;
+      void main(){
+        vec3 p = position + vec3(sin(uTime * 0.1 + aSeed * 50.0), sin(uTime * 0.12 + aSeed * 31.0) * 0.5, cos(uTime * 0.09 + aSeed * 27.0)) * 1.2;
+        vec3 rel = p - uOrigin;
+        float c1 = dot(normalize(rel), uDir), c2 = dot(normalize(rel), -uDir);
+        float lit = max(smoothstep(0.985, 0.9995, c1), smoothstep(0.985, 0.9995, c2) * 0.5) * uBeam;
+        vec4 mv = viewMatrix * modelMatrix * vec4(p, 1.0);
+        float dist = -mv.z;
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = (1.6 + 2.6 * lit) * uPx * (0.5 + aSeed) * clamp(40.0 / dist, 0.3, 1.6);
+        vA = (0.1 + 0.9 * lit) * smoothstep(3.0, 14.0, dist) * (1.0 - smoothstep(80.0, 150.0, dist)) * (0.4 + 0.6 * aSeed);
+      }`,
+    fragmentShader: /* glsl */ `precision highp float; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vec3(1.0, 0.93, 0.8) * a * vA * 1.4, a * vA);${END} }`,
+  });
+}
+
+// ------------------------------------------------------------------ soft glow sprite (distant lamps)
+export function makeGlowMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    uniforms: { ...fog(), uPx: { value: 1 }, uSize: { value: 260 }, uBeam: { value: 0 } },
+    vertexShader: /* glsl */ `
+      uniform float uPx, uSize, uTime; varying float vA;
+      void main(){
+        vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.0);
+        float dist = -mv.z;
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = min(uSize * uPx * 30.0 / max(dist, 10.0), 220.0 * uPx);
+        vA = 0.6 + 0.4 * sin(uTime * 1.6 + position.x * 0.3);
+      }`,
+    fragmentShader: /* glsl */ `precision highp float; varying float vA; uniform float uBeam; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = pow(max(1.0 - d, 0.0), 2.4) * vA * (0.25 + 0.75 * uBeam); gl_FragColor = vec4(vec3(1.0, 0.82, 0.55) * a, a);${END} }`,
   });
 }
